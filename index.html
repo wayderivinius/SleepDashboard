@@ -163,7 +163,7 @@
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-hum"> Ship Hum</label>
       <div class="slider-group">Vol <input type="range" id="vol-hum" min="0" max="100" value="50"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="5" max="120" step="0.5" value="55"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="1" max="100" step="0.5" value="40"></div>
     </div>
 
     <div class="control-row">
@@ -307,25 +307,19 @@ function startSound(key) {
   const pitch = parseFloat(s.pitch.value) / 100;
 
   if (key === 'hum') {
-    // Smooth complex hum – pure sines only, gentle lowpass, no modulation
-    const filter = audioCtx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 120;
-    filter.Q.value = 0.4;
-    s.gain.connect(filter);
-    filter.connect(masterGain);
-
-    const baseFreq = 26 * pitch;
+    // Simple deep hum: several long pure sine waves
+    const baseFreq = 18 * pitch;
     const layers = [
-      { mult: 1.0, amp: 0.6, type: 'sine' },
-      { mult: 2.0, amp: 0.25, type: 'sine' },
-      { mult: 3.0, amp: 0.12, type: 'sine' },
-      { mult: 4.0, amp: 0.06, type: 'sine' }
+      { mult: 1.0, amp: 0.7 },
+      { mult: 1.5, amp: 0.4 },
+      { mult: 2.0, amp: 0.25 },
+      { mult: 2.5, amp: 0.15 },
+      { mult: 3.0, amp: 0.1 }
     ];
 
     layers.forEach(layer => {
       const osc = audioCtx.createOscillator();
-      osc.type = layer.type;
+      osc.type = 'sine';
       osc.frequency.value = baseFreq * layer.mult;
       const g = audioCtx.createGain();
       g.gain.value = layer.amp;
