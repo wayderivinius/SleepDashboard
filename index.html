@@ -11,7 +11,6 @@
     --text: #e8e8ec;
     --muted: #888;
     --accent: #4a9eff;
-    --danger: #ff4d4d;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -56,26 +55,43 @@
     z-index: 10;
   }
   #controls.open { transform: translateY(0); }
+  .sound-block {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid #222;
+    border-radius: 10px;
+    padding: 0.8rem 1rem;
+    margin-bottom: 0.8rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: center;
+  }
+  .sound-block label.check {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1rem;
+    color: var(--text);
+    min-width: 140px;
+    cursor: pointer;
+  }
+  .slider-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+  input[type="range"] {
+    width: 120px;
+    accent-color: var(--accent);
+  }
   .control-row {
     display: flex;
     gap: 1.5rem;
     align-items: center;
-    margin-bottom: 1rem;
+    margin-top: 0.5rem;
     flex-wrap: wrap;
-  }
-  .sound-checks {
-    display: flex;
-    gap: 1rem;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .sound-checks label {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.4rem;
-    font-size: 0.95rem;
-    color: var(--text);
-    cursor: pointer;
   }
   label {
     display: flex;
@@ -84,7 +100,7 @@
     font-size: 0.85rem;
     color: var(--muted);
   }
-  input[type="time"], input[type="range"] {
+  input[type="time"] {
     background: var(--surface);
     color: var(--text);
     border: 1px solid #333;
@@ -92,7 +108,6 @@
     padding: 0.6rem 0.8rem;
     font-size: 1rem;
   }
-  input[type="range"] { width: 140px; }
   button {
     background: var(--accent);
     color: white;
@@ -101,13 +116,8 @@
     padding: 0.8rem 1.4rem;
     font-size: 1rem;
     cursor: pointer;
-    transition: background 0.2s;
   }
-  button:hover { background: #3a8eef; }
-  button.secondary {
-    background: #333;
-  }
-  button.secondary:hover { background: #444; }
+  button.secondary { background: #333; }
   #toggle-controls {
     position: fixed;
     bottom: 1.5rem;
@@ -139,29 +149,24 @@
   <button id="toggle-controls" title="Controls">☰</button>
 
   <div id="controls">
-    <div class="control-row">
-      <div>
-        <div style="font-size:0.85rem;color:var(--muted);margin-bottom:0.4rem;">Sounds</div>
-        <div class="sound-checks">
-          <label><input type="checkbox" id="chk-brown" checked> Brown Noise</label>
-          <label><input type="checkbox" id="chk-fan"> Fan</label>
-          <label><input type="checkbox" id="chk-hum"> Low Hum</label>
-        </div>
-      </div>
-      <label>
-        Volume
-        <input type="range" id="volume" min="0" max="100" value="60">
-      </label>
-      <label>
-        Pitch
-        <input type="range" id="pitch" min="50" max="200" value="100">
-      </label>
-      <label>
-        Wake Time
-        <input type="time" id="wake-time" value="07:00">
-      </label>
+    <div class="sound-block">
+      <label class="check"><input type="checkbox" id="chk-brown" checked> Brown Noise</label>
+      <div class="slider-group">Vol <input type="range" id="vol-brown" min="0" max="100" value="70"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-brown" min="5" max="200" value="40"></div>
     </div>
+    <div class="sound-block">
+      <label class="check"><input type="checkbox" id="chk-fan"> Fan</label>
+      <div class="slider-group">Vol <input type="range" id="vol-fan" min="0" max="100" value="60"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-fan" min="5" max="200" value="50"></div>
+    </div>
+    <div class="sound-block">
+      <label class="check"><input type="checkbox" id="chk-hum"> Ship Hum</label>
+      <div class="slider-group">Vol <input type="range" id="vol-hum" min="0" max="100" value="50"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="20" max="150" value="70"></div>
+    </div>
+
     <div class="control-row">
+      <label>Wake Time <input type="time" id="wake-time" value="07:00"></label>
       <button id="start-sleep">Start Sleep Mode</button>
       <button id="stop-sleep" class="secondary hidden">Stop Sound</button>
     </div>
@@ -173,19 +178,37 @@ const statusEl = document.getElementById('status');
 const wakeInfoEl = document.getElementById('wake-info');
 const controls = document.getElementById('controls');
 const toggleBtn = document.getElementById('toggle-controls');
-const volumeEl = document.getElementById('volume');
-const pitchEl = document.getElementById('pitch');
 const wakeTimeEl = document.getElementById('wake-time');
 const startBtn = document.getElementById('start-sleep');
 const stopBtn = document.getElementById('stop-sleep');
 
-const chkBrown = document.getElementById('chk-brown');
-const chkFan = document.getElementById('chk-fan');
-const chkHum = document.getElementById('chk-hum');
+const sounds = {
+  brown: {
+    chk: document.getElementById('chk-brown'),
+    vol: document.getElementById('vol-brown'),
+    pitch: document.getElementById('pitch-brown'),
+    sources: [],
+    gain: null
+  },
+  fan: {
+    chk: document.getElementById('chk-fan'),
+    vol: document.getElementById('vol-fan'),
+    pitch: document.getElementById('pitch-fan'),
+    sources: [],
+    gain: null
+  },
+  hum: {
+    chk: document.getElementById('chk-hum'),
+    vol: document.getElementById('vol-hum'),
+    pitch: document.getElementById('pitch-hum'),
+    sources: [],
+    gain: null,
+    filter: null
+  }
+};
 
 let audioCtx = null;
-let gainNode = null;
-let activeSources = [];
+let masterGain = null;
 let isSleeping = false;
 let fadeInterval = null;
 let checkInterval = null;
@@ -193,36 +216,33 @@ let targetWakeTime = null;
 
 function loadSettings() {
   const saved = localStorage.getItem('sleepDashboard');
-  if (saved) {
-    try {
-      const s = JSON.parse(saved);
-      if (s.volume) volumeEl.value = s.volume;
-      if (s.pitch) pitchEl.value = s.pitch;
-      if (s.wake) wakeTimeEl.value = s.wake;
-      if (s.sounds) {
-        chkBrown.checked = !!s.sounds.brown;
-        chkFan.checked = !!s.sounds.fan;
-        chkHum.checked = !!s.sounds.hum;
+  if (!saved) return;
+  try {
+    const s = JSON.parse(saved);
+    if (s.wake) wakeTimeEl.value = s.wake;
+    ['brown','fan','hum'].forEach(k => {
+      if (s[k]) {
+        sounds[k].chk.checked = !!s[k].enabled;
+        if (s[k].vol != null) sounds[k].vol.value = s[k].vol;
+        if (s[k].pitch != null) sounds[k].pitch.value = s[k].pitch;
       }
-    } catch (e) {}
-  }
+    });
+  } catch (e) {}
 }
 function saveSettings() {
-  localStorage.setItem('sleepDashboard', JSON.stringify({
-    volume: volumeEl.value,
-    pitch: pitchEl.value,
-    wake: wakeTimeEl.value,
-    sounds: {
-      brown: chkBrown.checked,
-      fan: chkFan.checked,
-      hum: chkHum.checked
-    }
-  }));
+  const data = { wake: wakeTimeEl.value };
+  ['brown','fan','hum'].forEach(k => {
+    data[k] = {
+      enabled: sounds[k].chk.checked,
+      vol: sounds[k].vol.value,
+      pitch: sounds[k].pitch.value
+    };
+  });
+  localStorage.setItem('sleepDashboard', JSON.stringify(data));
 }
 
 function updateClock() {
-  const now = new Date();
-  clockEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  clockEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 setInterval(updateClock, 1000);
 updateClock();
@@ -230,105 +250,129 @@ updateClock();
 function initAudio() {
   if (audioCtx) return;
   audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  gainNode = audioCtx.createGain();
-  gainNode.connect(audioCtx.destination);
-  gainNode.gain.value = volumeEl.value / 100;
+  masterGain = audioCtx.createGain();
+  masterGain.connect(audioCtx.destination);
+  masterGain.gain.value = 1;
 }
 
 function createNoiseBuffer(type) {
-  const bufferSize = audioCtx.sampleRate * 4;
+  const bufferSize = audioCtx.sampleRate * 6;
   const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
   const data = buffer.getChannelData(0);
-
   if (type === 'brown') {
-    let lastOut = 0;
+    let last = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
-      lastOut = (lastOut + (0.02 * white)) / 1.02;
-      data[i] = lastOut * 3.5;
+      last = (last + 0.02 * white) / 1.02;
+      data[i] = last * 3.5;
     }
-  } else if (type === 'fan') {
+  } else {
     for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.5;
+      data[i] = (Math.random() * 2 - 1) * 0.6;
     }
   }
   return buffer;
 }
 
-function getSelectedSounds() {
-  const sounds = [];
-  if (chkBrown.checked) sounds.push('brown');
-  if (chkFan.checked) sounds.push('fan');
-  if (chkHum.checked) sounds.push('hum');
-  return sounds;
-}
+function startSound(key) {
+  const s = sounds[key];
+  if (!s.chk.checked) return;
 
-function startSounds(volume) {
-  stopSounds(false);
-  initAudio();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  s.gain = audioCtx.createGain();
+  s.gain.gain.value = s.vol.value / 100;
+  s.gain.connect(masterGain);
 
-  const pitch = pitchEl.value / 100;
-  gainNode.gain.setValueAtTime(volume / 100, audioCtx.currentTime);
+  const pitch = s.pitch.value / 100;
 
-  const selected = getSelectedSounds();
-  if (selected.length === 0) return;
+  if (key === 'hum') {
+    // Complex mechanical spaceship / station hum
+    s.filter = audioCtx.createBiquadFilter();
+    s.filter.type = 'lowpass';
+    s.filter.frequency.value = 180;
+    s.filter.Q.value = 0.7;
+    s.gain.connect(s.filter);
+    s.filter.connect(masterGain);
 
-  selected.forEach(type => {
-    let source;
-    if (type === 'hum') {
-      source = audioCtx.createOscillator();
-      source.type = 'sine';
-      source.frequency.value = 60 * pitch;
-      source.connect(gainNode);
-      source.start();
+    const baseFreq = 32 * pitch;
+    const freqs = [1, 1.5, 2.0, 2.7, 3.5];
+    const amps = [0.6, 0.35, 0.22, 0.12, 0.08];
+
+    freqs.forEach((mult, i) => {
+      const osc = audioCtx.createOscillator();
+      osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.value = baseFreq * mult * (1 + (Math.random() * 0.008 - 0.004));
+      const g = audioCtx.createGain();
+      g.gain.value = amps[i];
+      osc.connect(g);
+      g.connect(s.gain);
+      osc.start();
+      s.sources.push(osc);
+    });
+
+    // Subtle low filtered noise for mechanical texture
+    const noiseBuf = createNoiseBuffer('fan');
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = noiseBuf;
+    noise.loop = true;
+    noise.playbackRate.value = 0.4 * pitch;
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.value = 0.15;
+    const noiseFilter = audioCtx.createBiquadFilter();
+    noiseFilter.type = 'lowpass';
+    noiseFilter.frequency.value = 120;
+    noise.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(s.gain);
+    noise.start();
+    s.sources.push(noise);
+  } else {
+    const buffer = createNoiseBuffer(key);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.playbackRate.value = pitch;
+
+    if (key === 'fan') {
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 600;
+      src.connect(filter);
+      filter.connect(s.gain);
     } else {
-      const buffer = createNoiseBuffer(type);
-      source = audioCtx.createBufferSource();
-      source.buffer = buffer;
-      source.loop = true;
-      source.playbackRate.value = pitch;
-
-      if (type === 'fan') {
-        const filter = audioCtx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = 800;
-        source.connect(filter);
-        filter.connect(gainNode);
-      } else {
-        source.connect(gainNode);
-      }
-      source.start();
+      src.connect(s.gain);
     }
-    activeSources.push(source);
-  });
+    src.start();
+    s.sources.push(src);
+  }
 }
 
-function stopSounds(immediate = true) {
-  activeSources.forEach(source => {
-    if (immediate) {
-      try { source.stop(); } catch (e) {}
+function stopAllSounds() {
+  Object.values(sounds).forEach(s => {
+    s.sources.forEach(src => {
+      try { src.stop(); } catch (e) {}
+    });
+    s.sources = [];
+    if (s.gain) {
+      try { s.gain.disconnect(); } catch (e) {}
+      s.gain = null;
     }
   });
-  activeSources = [];
   if (fadeInterval) clearInterval(fadeInterval);
   fadeInterval = null;
 }
 
 function fadeOut(durationMs = 45000) {
-  if (!gainNode || activeSources.length === 0) return;
-  const steps = 60;
+  if (!masterGain) return;
+  const steps = 80;
   const stepTime = durationMs / steps;
-  const startVol = gainNode.gain.value;
-  let currentStep = 0;
-
+  const startVol = masterGain.gain.value;
+  let step = 0;
   fadeInterval = setInterval(() => {
-    currentStep++;
-    const progress = currentStep / steps;
-    const newVol = startVol * (1 - progress);
-    gainNode.gain.setValueAtTime(Math.max(0, newVol), audioCtx.currentTime);
-    if (currentStep >= steps) {
-      stopSounds();
+    step++;
+    const vol = startVol * (1 - step / steps);
+    masterGain.gain.setValueAtTime(Math.max(0, vol), audioCtx.currentTime);
+    if (step >= steps) {
+      stopAllSounds();
       isSleeping = false;
       statusEl.textContent = 'Awake';
       stopBtn.classList.add('hidden');
@@ -340,36 +384,36 @@ function fadeOut(durationMs = 45000) {
 
 function parseWakeTime(timeStr) {
   const [h, m] = timeStr.split(':').map(Number);
-  const now = new Date();
   const wake = new Date();
   wake.setHours(h, m, 0, 0);
-  if (wake <= now) wake.setDate(wake.getDate() + 1);
+  if (wake <= new Date()) wake.setDate(wake.getDate() + 1);
   return wake;
 }
 
 function startSleepMode() {
   saveSettings();
-  const selected = getSelectedSounds();
-  if (selected.length === 0) {
+  const anyEnabled = Object.values(sounds).some(s => s.chk.checked);
+  if (!anyEnabled) {
     statusEl.textContent = 'Select a sound';
     return;
   }
-  isSleeping = true;
-  const vol = parseInt(volumeEl.value, 10);
-  startSounds(vol);
+  stopAllSounds();
+  initAudio();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
 
+  Object.keys(sounds).forEach(k => startSound(k));
+
+  isSleeping = true;
   targetWakeTime = parseWakeTime(wakeTimeEl.value);
   statusEl.textContent = 'Sleeping';
   wakeInfoEl.textContent = `Wake fade at ${wakeTimeEl.value}`;
   startBtn.classList.add('hidden');
   stopBtn.classList.remove('hidden');
-  // controls stay open
 
   if (checkInterval) clearInterval(checkInterval);
   checkInterval = setInterval(() => {
     if (!isSleeping) return;
-    const now = new Date();
-    if (now >= targetWakeTime) {
+    if (new Date() >= targetWakeTime) {
       clearInterval(checkInterval);
       statusEl.textContent = 'Waking...';
       fadeOut(45000);
@@ -379,7 +423,7 @@ function startSleepMode() {
 
 function stopSleepMode() {
   isSleeping = false;
-  stopSounds();
+  stopAllSounds();
   if (checkInterval) clearInterval(checkInterval);
   statusEl.textContent = 'Stopped';
   wakeInfoEl.textContent = '';
@@ -388,58 +432,43 @@ function stopSleepMode() {
 }
 
 function toggleSleepMode() {
-  if (isSleeping) {
-    stopSleepMode();
-  } else {
-    startSleepMode();
-  }
+  if (isSleeping) stopSleepMode();
+  else startSleepMode();
 }
 
-// Event listeners
-toggleBtn.addEventListener('click', () => {
-  controls.classList.toggle('open');
-});
+// Live updates while playing
+function bindLiveControls() {
+  Object.values(sounds).forEach(s => {
+    s.vol.addEventListener('input', () => {
+      if (s.gain && audioCtx) {
+        s.gain.gain.setValueAtTime(s.vol.value / 100, audioCtx.currentTime);
+      }
+      saveSettings();
+    });
+    s.pitch.addEventListener('input', () => {
+      saveSettings();
+      if (isSleeping) {
+        stopAllSounds();
+        Object.keys(sounds).forEach(k => startSound(k));
+      }
+    });
+    s.chk.addEventListener('change', saveSettings);
+  });
+}
 
+toggleBtn.addEventListener('click', () => controls.classList.toggle('open'));
 startBtn.addEventListener('click', startSleepMode);
 stopBtn.addEventListener('click', stopSleepMode);
-
-volumeEl.addEventListener('input', () => {
-  if (gainNode && audioCtx) {
-    gainNode.gain.setValueAtTime(volumeEl.value / 100, audioCtx.currentTime);
-  }
-  saveSettings();
-});
-
-pitchEl.addEventListener('input', () => {
-  const pitch = pitchEl.value / 100;
-  activeSources.forEach(source => {
-    if (source.frequency) {
-      // oscillator
-      source.frequency.setValueAtTime(60 * pitch, audioCtx.currentTime);
-    } else if (source.playbackRate) {
-      source.playbackRate.setValueAtTime(pitch, audioCtx.currentTime);
-    }
-  });
-  saveSettings();
-});
-
-[chkBrown, chkFan, chkHum, wakeTimeEl].forEach(el => {
-  el.addEventListener('change', saveSettings);
-});
+wakeTimeEl.addEventListener('change', saveSettings);
 
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && e.target === document.body) {
+  if (e.code === 'Space' && (e.target === document.body || e.target.tagName === 'HTML')) {
     e.preventDefault();
     toggleSleepMode();
   }
 });
 
-document.addEventListener('click', (e) => {
-  if (!controls.contains(e.target) && e.target !== toggleBtn && controls.classList.contains('open')) {
-    // keep open by default now; only close via the button
-  }
-});
-
+bindLiveControls();
 loadSettings();
 </script>
 </body>
