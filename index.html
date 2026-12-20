@@ -308,6 +308,7 @@ function startSound(key) {
 
   if (key === 'hum') {
     // Smooth continuous spaceship systems hum: heavily lowpass-filtered noise
+    s.gain.gain.value = Math.min(1, (s.vol.value / 100) * 1.8);  // louder
     const buffer = createNoiseBuffer('brown');
     const src = audioCtx.createBufferSource();
     src.buffer = buffer;
