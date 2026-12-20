@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SleepDashboard</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #0a0a0c;
@@ -152,23 +153,24 @@
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-brown" checked> Brown Noise</label>
       <div class="slider-group">Vol <input type="range" id="vol-brown" min="0" max="100" value="70"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-brown" min="1" max="200" value="25"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-brown" min="0.125" max="200" step="0.125" value="25"></div>
     </div>
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-fan"> Fan</label>
       <div class="slider-group">Vol <input type="range" id="vol-fan" min="0" max="100" value="60"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-fan" min="1" max="200" value="30"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-fan" min="0.125" max="200" step="0.125" value="30"></div>
     </div>
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-hum"> Ship Hum</label>
       <div class="slider-group">Vol <input type="range" id="vol-hum" min="0" max="100" value="50"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="15" max="120" value="55"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="5" max="120" step="0.5" value="55"></div>
     </div>
 
     <div class="control-row">
       <label>Wake Time <input type="time" id="wake-time" value="07:00"></label>
       <button id="start-sleep">Start Sleep Mode</button>
       <button id="stop-sleep" class="secondary hidden">Stop Sound</button>
+      <button id="reset-settings" class="secondary">Reset Settings</button>
     </div>
   </div>
 
@@ -181,6 +183,14 @@ const toggleBtn = document.getElementById('toggle-controls');
 const wakeTimeEl = document.getElementById('wake-time');
 const startBtn = document.getElementById('start-sleep');
 const stopBtn = document.getElementById('stop-sleep');
+const resetBtn = document.getElementById('reset-settings');
+
+const defaults = {
+  brown: { enabled: true, vol: 70, pitch: 25 },
+  fan: { enabled: false, vol: 60, pitch: 30 },
+  hum: { enabled: false, vol: 50, pitch: 55 },
+  wake: '07:00'
+};
 
 const sounds = {
   brown: {
@@ -240,6 +250,19 @@ function saveSettings() {
   localStorage.setItem('sleepDashboard', JSON.stringify(data));
 }
 
+function resetToDefaults() {
+  localStorage.removeItem('sleepDashboard');
+  wakeTimeEl.value = defaults.wake;
+  ['brown','fan','hum'].forEach(k => {
+    sounds[k].chk.checked = defaults[k].enabled;
+    sounds[k].vol.value = defaults[k].vol;
+    sounds[k].pitch.value = defaults[k].pitch;
+  });
+  saveSettings();
+  if (isSleeping) stopSleepMode();
+  statusEl.textContent = 'Settings reset';
+}
+
 function updateClock() {
   clockEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
@@ -281,23 +304,23 @@ function startSound(key) {
   s.gain.gain.value = s.vol.value / 100;
   s.gain.connect(masterGain);
 
-  const pitch = s.pitch.value / 100;
+  const pitch = parseFloat(s.pitch.value) / 100;
 
   if (key === 'hum') {
-    // Smooth complex station/spaceship hum – pure sines, gentle lowpass, slow breathing
+    // Smooth complex hum – pure sines only, gentle lowpass, no modulation
     const filter = audioCtx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 140;
-    filter.Q.value = 0.5;
+    filter.frequency.value = 120;
+    filter.Q.value = 0.4;
     s.gain.connect(filter);
     filter.connect(masterGain);
 
-    const baseFreq = 28 * pitch;
+    const baseFreq = 26 * pitch;
     const layers = [
-      { mult: 1.0, amp: 0.55, type: 'sine' },
-      { mult: 2.0, amp: 0.28, type: 'sine' },
-      { mult: 3.0, amp: 0.14, type: 'sine' },
-      { mult: 4.5, amp: 0.07, type: 'sine' }
+      { mult: 1.0, amp: 0.6, type: 'sine' },
+      { mult: 2.0, amp: 0.25, type: 'sine' },
+      { mult: 3.0, amp: 0.12, type: 'sine' },
+      { mult: 4.0, amp: 0.06, type: 'sine' }
     ];
 
     layers.forEach(layer => {
@@ -311,28 +334,17 @@ function startSound(key) {
       osc.start();
       s.sources.push(osc);
     });
-
-    // Very slow gentle amplitude breathing
-    const lfo = audioCtx.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 0.07;
-    const lfoGain = audioCtx.createGain();
-    lfoGain.gain.value = 0.08;
-    lfo.connect(lfoGain);
-    lfoGain.connect(s.gain.gain);
-    lfo.start();
-    s.sources.push(lfo);
   } else {
     const buffer = createNoiseBuffer(key);
     const src = audioCtx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    src.playbackRate.value = Math.max(0.01, pitch);
+    src.playbackRate.value = Math.max(0.001, pitch);
 
     if (key === 'fan') {
       const filter = audioCtx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 450;
+      filter.frequency.value = 400;
       src.connect(filter);
       filter.connect(s.gain);
     } else {
@@ -455,6 +467,7 @@ function bindLiveControls() {
 toggleBtn.addEventListener('click', () => controls.classList.toggle('open'));
 startBtn.addEventListener('click', startSleepMode);
 stopBtn.addEventListener('click', stopSleepMode);
+resetBtn.addEventListener('click', resetToDefaults);
 wakeTimeEl.addEventListener('change', saveSettings);
 
 document.addEventListener('keydown', (e) => {
