@@ -307,25 +307,22 @@ function startSound(key) {
   const pitch = parseFloat(s.pitch.value) / 100;
 
   if (key === 'hum') {
-    // Smooth deep hum: widely spaced pure sines to avoid any beating/pulsing
-    const base = 22 * pitch;
-    const layers = [
-      { freq: base, amp: 0.75 },
-      { freq: base * 2.3, amp: 0.28 },
-      { freq: base * 3.7, amp: 0.12 }
-    ];
+    // Smooth continuous spaceship systems hum: heavily lowpass-filtered noise
+    const buffer = createNoiseBuffer('brown');
+    const src = audioCtx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.playbackRate.value = Math.max(0.15, pitch * 0.6);
 
-    layers.forEach(layer => {
-      const osc = audioCtx.createOscillator();
-      osc.type = 'sine';
-      osc.frequency.value = layer.freq;
-      const g = audioCtx.createGain();
-      g.gain.value = layer.amp;
-      osc.connect(g);
-      g.connect(s.gain);
-      osc.start();
-      s.sources.push(osc);
-    });
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 90 + (pitch * 40);
+    filter.Q.value = 0.3;
+
+    src.connect(filter);
+    filter.connect(s.gain);
+    src.start();
+    s.sources.push(src);
   } else {
     const buffer = createNoiseBuffer(key);
     const src = audioCtx.createBufferSource();
