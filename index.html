@@ -307,20 +307,18 @@ function startSound(key) {
   const pitch = parseFloat(s.pitch.value) / 100;
 
   if (key === 'hum') {
-    // Simple deep hum: several long pure sine waves
-    const baseFreq = 18 * pitch;
+    // Smooth deep hum: widely spaced pure sines to avoid any beating/pulsing
+    const base = 22 * pitch;
     const layers = [
-      { mult: 1.0, amp: 0.7 },
-      { mult: 1.5, amp: 0.4 },
-      { mult: 2.0, amp: 0.25 },
-      { mult: 2.5, amp: 0.15 },
-      { mult: 3.0, amp: 0.1 }
+      { freq: base, amp: 0.75 },
+      { freq: base * 2.3, amp: 0.28 },
+      { freq: base * 3.7, amp: 0.12 }
     ];
 
     layers.forEach(layer => {
       const osc = audioCtx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.value = baseFreq * layer.mult;
+      osc.frequency.value = layer.freq;
       const g = audioCtx.createGain();
       g.gain.value = layer.amp;
       osc.connect(g);
