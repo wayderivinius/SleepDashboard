@@ -152,17 +152,17 @@
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-brown" checked> Brown Noise</label>
       <div class="slider-group">Vol <input type="range" id="vol-brown" min="0" max="100" value="70"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-brown" min="5" max="200" value="40"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-brown" min="1" max="200" value="25"></div>
     </div>
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-fan"> Fan</label>
       <div class="slider-group">Vol <input type="range" id="vol-fan" min="0" max="100" value="60"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-fan" min="5" max="200" value="50"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-fan" min="1" max="200" value="30"></div>
     </div>
     <div class="sound-block">
       <label class="check"><input type="checkbox" id="chk-hum"> Ship Hum</label>
       <div class="slider-group">Vol <input type="range" id="vol-hum" min="0" max="100" value="50"></div>
-      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="20" max="150" value="70"></div>
+      <div class="slider-group">Pitch <input type="range" id="pitch-hum" min="15" max="120" value="55"></div>
     </div>
 
     <div class="control-row">
@@ -202,8 +202,7 @@ const sounds = {
     vol: document.getElementById('vol-hum'),
     pitch: document.getElementById('pitch-hum'),
     sources: [],
-    gain: null,
-    filter: null
+    gain: null
   }
 };
 
@@ -256,19 +255,19 @@ function initAudio() {
 }
 
 function createNoiseBuffer(type) {
-  const bufferSize = audioCtx.sampleRate * 6;
+  const bufferSize = audioCtx.sampleRate * 8;
   const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
   const data = buffer.getChannelData(0);
   if (type === 'brown') {
     let last = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
-      last = (last + 0.02 * white) / 1.02;
-      data[i] = last * 3.5;
+      last = (last + 0.015 * white) / 1.015;
+      data[i] = last * 3.2;
     }
   } else {
     for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.6;
+      data[i] = (Math.random() * 2 - 1) * 0.55;
     }
   }
   return buffer;
@@ -285,57 +284,55 @@ function startSound(key) {
   const pitch = s.pitch.value / 100;
 
   if (key === 'hum') {
-    // Complex mechanical spaceship / station hum
-    s.filter = audioCtx.createBiquadFilter();
-    s.filter.type = 'lowpass';
-    s.filter.frequency.value = 180;
-    s.filter.Q.value = 0.7;
-    s.gain.connect(s.filter);
-    s.filter.connect(masterGain);
+    // Smooth complex station/spaceship hum – pure sines, gentle lowpass, slow breathing
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 140;
+    filter.Q.value = 0.5;
+    s.gain.connect(filter);
+    filter.connect(masterGain);
 
-    const baseFreq = 32 * pitch;
-    const freqs = [1, 1.5, 2.0, 2.7, 3.5];
-    const amps = [0.6, 0.35, 0.22, 0.12, 0.08];
+    const baseFreq = 28 * pitch;
+    const layers = [
+      { mult: 1.0, amp: 0.55, type: 'sine' },
+      { mult: 2.0, amp: 0.28, type: 'sine' },
+      { mult: 3.0, amp: 0.14, type: 'sine' },
+      { mult: 4.5, amp: 0.07, type: 'sine' }
+    ];
 
-    freqs.forEach((mult, i) => {
+    layers.forEach(layer => {
       const osc = audioCtx.createOscillator();
-      osc.type = i % 2 === 0 ? 'sine' : 'triangle';
-      osc.frequency.value = baseFreq * mult * (1 + (Math.random() * 0.008 - 0.004));
+      osc.type = layer.type;
+      osc.frequency.value = baseFreq * layer.mult;
       const g = audioCtx.createGain();
-      g.gain.value = amps[i];
+      g.gain.value = layer.amp;
       osc.connect(g);
       g.connect(s.gain);
       osc.start();
       s.sources.push(osc);
     });
 
-    // Subtle low filtered noise for mechanical texture
-    const noiseBuf = createNoiseBuffer('fan');
-    const noise = audioCtx.createBufferSource();
-    noise.buffer = noiseBuf;
-    noise.loop = true;
-    noise.playbackRate.value = 0.4 * pitch;
-    const noiseGain = audioCtx.createGain();
-    noiseGain.gain.value = 0.15;
-    const noiseFilter = audioCtx.createBiquadFilter();
-    noiseFilter.type = 'lowpass';
-    noiseFilter.frequency.value = 120;
-    noise.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(s.gain);
-    noise.start();
-    s.sources.push(noise);
+    // Very slow gentle amplitude breathing
+    const lfo = audioCtx.createOscillator();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.07;
+    const lfoGain = audioCtx.createGain();
+    lfoGain.gain.value = 0.08;
+    lfo.connect(lfoGain);
+    lfoGain.connect(s.gain.gain);
+    lfo.start();
+    s.sources.push(lfo);
   } else {
     const buffer = createNoiseBuffer(key);
     const src = audioCtx.createBufferSource();
     src.buffer = buffer;
     src.loop = true;
-    src.playbackRate.value = pitch;
+    src.playbackRate.value = Math.max(0.01, pitch);
 
     if (key === 'fan') {
       const filter = audioCtx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.value = 600;
+      filter.frequency.value = 450;
       src.connect(filter);
       filter.connect(s.gain);
     } else {
@@ -436,7 +433,6 @@ function toggleSleepMode() {
   else startSleepMode();
 }
 
-// Live updates while playing
 function bindLiveControls() {
   Object.values(sounds).forEach(s => {
     s.vol.addEventListener('input', () => {
